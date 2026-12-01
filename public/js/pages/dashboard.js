@@ -1,7 +1,25 @@
+/**
+ * Dashboard Page — the main "home" screen of the app.
+ *
+ * It shows a personal greeting, four quick stat cards (tasks, study time,
+ * streak, completion rate), a daily study-goal progress bar, AI alerts and
+ * suggestions, a list of priority tasks, a Pomodoro timer, and a 7-day
+ * study bar chart. All the data is fetched from the API in parallel and
+ * rendered as HTML strings injected into the #dashboard-root element.
+ */
+
 /* ============================================================
    Dashboard Page  —  Natural, Warm, Human-Feel Layout
    ============================================================ */
 
+/**
+ * Renders the whole dashboard page.
+ * Fetches analytics overview, AI alerts, today's study minutes, time
+ * optimization tips and the user profile (all at once), then builds the
+ * HTML layout, the priority-task list, the weekly chart and the Pomodoro
+ * timer. On failure it shows an error state with a retry button.
+ * @returns {Promise<void>} resolves when the dashboard is on screen
+ */
 async function renderDashboard() {
   const root = document.getElementById('dashboard-root');
 
@@ -12,6 +30,7 @@ async function renderDashboard() {
     </div>`;
 
   try {
+    // Fetch all dashboard data in parallel — much faster than one request at a time.
     const [overview, aiRes, studyToday, timeOpt] = await Promise.all([
       AnalyticsAPI.overview(),
       AIAPI.procrastination(),
@@ -24,14 +43,17 @@ async function renderDashboard() {
     const todayMin = studyToday.totalMinutes || 0;
     const profile  = await AIAPI.getProfile();
     const goalMin  = (profile.data.studyGoalHours || 6) * 60;
+    // How much of today's study goal is complete (0–100, never above 100).
     const goalPct  = Math.min(100, Math.round((todayMin / goalMin) * 100));
 
+    // Pick a greeting based on the current hour of the day.
     const hr     = new Date().getHours();
     const greet  = hr < 5 ? 'Still up?' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const name   = profile.data.name || profile.data.username || 'Student';
     const today  = new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
 
     /* completion & streak helpers */
+    // Completion rate in %; the ternary guard avoids dividing by zero when there are no tasks.
     const compRate = d.totalTasks ? Math.round((d.completedTasks/d.totalTasks)*100) : 0;
     const streak   = d.streakDays || 0;
 
@@ -231,6 +253,15 @@ async function renderDashboard() {
 /* ──────────────────────────────────────────────────────────
    STAT CARD
 ────────────────────────────────────────────────────────── */
+/**
+ * Builds the HTML for one small stat card used in the top grid.
+ * @param {string} icon  - emoji shown in the colored icon square
+ * @param {string} color - color theme class for the icon (e.g. 'blue')
+ * @param {string} label - small text above the value (e.g. 'Total Tasks')
+ * @param {string|number} value - the big number/text for the card
+ * @param {string} sub   - smaller helper line under the value
+ * @returns {string} HTML markup for the stat card
+ */
 function statCard(icon, color, label, value, sub) {
   return `
     <div class="stat-card">
@@ -246,11 +277,19 @@ function statCard(icon, color, label, value, sub) {
 /* ──────────────────────────────────────────────────────────
    PRIORITY TASKS
 ────────────────────────────────────────────────────────── */
+/**
+ * Loads tasks from the API and fills the "Priority Tasks" card
+ * (#priorityTasksList) with the 5 most recent unfinished tasks,
+ * each showing its deadline badge and priority. Shows a friendly
+ * "all caught up" state when there is nothing pending.
+ * @returns {Promise<void>}
+ */
 async function renderPriorityTasks() {
   const list = document.getElementById('priorityTasksList');
-  if (!list) return;
+  if (!list) return; // the card isn't on screen (e.g. error state) — nothing to fill
   try {
     const res   = await TasksAPI.getAll();
+    // Keep only unfinished tasks and cap the list at 5 so the card stays short.
     const tasks = (res.data || []).filter(t => !t.completed).slice(0, 5);
 
     if (!tasks.length) {
@@ -290,6 +329,14 @@ async function renderPriorityTasks() {
 /* ──────────────────────────────────────────────────────────
    WEEKLY BAR CHART
 ────────────────────────────────────────────────────────── */
+/**
+ * Draws the 7-day study bar chart inside #weeklyChartContainer using the
+ * shared renderBarChart helper. Minutes are converted to hours for the
+ * labels, and the bars are filled with the purple SVG gradient defined
+ * at the top of the dashboard HTML.
+ * @param {Array<{date: string, studyMinutes: number}>} last7 - one record per day
+ * @returns {void}
+ */
 function renderWeeklyChart(last7) {
   const container = document.getElementById('weeklyChartContainer');
   if (!container) return;
@@ -305,13 +352,13 @@ function renderWeeklyChart(last7) {
   }
 
   renderBarChart(container, last7.map(d => ({
-    label: d.date ? d.date.slice(5) : '',
-    value: d.studyMinutes || 0,
-    color: 'url(#barGrad)',
+    label: d.date ? d.date.slice(5) : '',       // 'MM-DD' part of the date, e.g. '11-16'
+    value: d.studyMinutes || 0,                 // raw minutes; the formatters below convert to hours
+    color: 'url(#barGrad)',                     // reference the SVG gradient defined above
   })), {
     height    : 185,
-    formatY   : v => `${Math.round(v/60)}h`,
-    formatVal : v => `${Math.round(v/60)}h`,
+    formatY   : v => `${Math.round(v/60)}h`,    // axis labels show hours instead of raw minutes
+    formatVal : v => `${Math.round(v/60)}h`,    // tooltip/value label in hours too
     animated  : true,
     gridColor : 'rgba(99,102,241,.1)',
     labelColor: '#64748b',
@@ -322,14 +369,23 @@ function renderWeeklyChart(last7) {
 /* ──────────────────────────────────────────────────────────
    POMODORO   (r=64 → C ≈ 402.1)
 ────────────────────────────────────────────────────────── */
-let pomodoroInterval = null;
+// Timer state kept in module-level variables so any function can read/update it.
+let pomodoroInterval = null;      // the setInterval handle (needed to stop the timer)
 let pomodoroState    = {
-  running: false, phase: 'work',
-  elapsed: 0, cycles: 0,
-  workMin: 25, breakMin: 5,
+  running: false, phase: 'work',  // phase alternates between 'work' and 'break'
+  elapsed: 0, cycles: 0,          // seconds elapsed in the current phase; completed work rounds
+  workMin: 25, breakMin: 5,       // phase lengths in minutes (overridden from profile)
 };
 
+/**
+ * Wires up the Pomodoro widget: reads the user's preferred work/break
+ * lengths from their profile, resets the display, and attaches the
+ * Start/Stop button handlers.
+ * @param {object} profile - the user profile with pomodoroWork / pomodoroBreak values
+ * @returns {void}
+ */
 function initPomodoroUI(profile) {
+  // Fall back to the classic 25/5 defaults if the profile has no values yet.
   pomodoroState.workMin  = profile.pomodoroWork  || 25;
   pomodoroState.breakMin = profile.pomodoroBreak || 5;
   updatePomodoroDisplay();
@@ -337,19 +393,31 @@ function initPomodoroUI(profile) {
   document.getElementById('pomodoroStop').onclick  = stopPomodoro;
 }
 
+/**
+ * Starts the Pomodoro timer. Does nothing if it is already running.
+ * Marks the Start button/badge as "active" and ticks once every second.
+ * @returns {void}
+ */
 function startPomodoro() {
-  if (pomodoroState.running) return;
+  if (pomodoroState.running) return; // guard: don't start a second timer
   pomodoroState.running = true;
-  pomodoroState.elapsed = 0;
+  pomodoroState.elapsed = 0;         // start counting from zero for this run
   const btn   = document.getElementById('pomodoroStart');
   const badge = document.getElementById('pomStatusBadge');
   if (btn)   btn.innerHTML   = '⏸ Running';
   if (badge) { badge.textContent = '● Active'; badge.className = 'badge badge-green'; }
+  // setInterval returns an id; tickPomodoro runs every 1000 ms (1 second).
   pomodoroInterval = setInterval(tickPomodoro, 1000);
 }
 
+/**
+ * Stops the timer and fully resets it: clears the interval, resets state
+ * to a fresh 25/5 "work" phase with zero cycles, and restores the UI.
+ * @returns {void}
+ */
 function stopPomodoro() {
   clearInterval(pomodoroInterval);
+  // Spread the old state so we get a brand-new object, not a mutated one.
   pomodoroState = { ...pomodoroState, running: false, elapsed: 0, cycles: 0, phase: 'work' };
   const btn   = document.getElementById('pomodoroStart');
   const badge = document.getElementById('pomStatusBadge');
@@ -358,28 +426,45 @@ function stopPomodoro() {
   updatePomodoroDisplay();
 }
 
+/**
+ * Runs once per second while the timer is active. Increments the elapsed
+ * seconds and, when the current phase's total is reached, switches
+ * between work and break (counting a completed cycle after each work
+ * phase) and shows a toast. Then refreshes the on-screen display.
+ * @returns {void}
+ */
 function tickPomodoro() {
-  pomodoroState.elapsed++;
+  pomodoroState.elapsed++;  // one more second done in this phase
+  // Total length of the current phase, converted from minutes to seconds.
   const total = (pomodoroState.phase === 'work'
     ? pomodoroState.workMin : pomodoroState.breakMin) * 60;
   if (pomodoroState.elapsed >= total) {
     if (pomodoroState.phase === 'work') {
+      // A full work session finished → count it and give the user a break.
       pomodoroState.cycles++;
       pomodoroState.phase = 'break';
       showToast('🎉 Focus session done! Take a break.', 'success');
     } else {
+      // Break over → back to the next work session.
       pomodoroState.phase = 'work';
       showToast('💪 Break over! Back to focus.', 'info');
     }
-    pomodoroState.elapsed = 0;
+    pomodoroState.elapsed = 0;  // restart the countdown for the new phase
   }
   updatePomodoroDisplay();
 }
 
+/**
+ * Updates the Pomodoro widget's numbers and ring for the current state:
+ * the mm:ss countdown label, the FOCUS/BREAK phase text, the cycle count,
+ * and how much of the SVG ring is filled (via stroke-dashoffset).
+ * @returns {void}
+ */
 function updatePomodoroDisplay() {
   const total     = (pomodoroState.phase === 'work'
     ? pomodoroState.workMin : pomodoroState.breakMin) * 60;
   const remaining = total - pomodoroState.elapsed;
+  // padStart(2,'0') keeps the clock looking like "05:09" instead of "5:9".
   const m  = String(Math.floor(remaining / 60)).padStart(2,'0');
   const s  = String(remaining % 60).padStart(2,'0');
 
@@ -394,12 +479,20 @@ function updatePomodoroDisplay() {
   phase.className    = `pomodoro-phase ${pomodoroState.phase}`;
   cycles.textContent = `🔁 Cycles: ${pomodoroState.cycles}`;
 
+  // The ring is an SVG circle with circumference ≈ 402.1 (2π × r=64).
+  // Shrinking the dashoffset reveals more of the ring as time passes.
   const CIRC = 402.1;
   const pct  = pomodoroState.elapsed / total;
   arc.setAttribute('stroke-dasharray',  CIRC);
   arc.setAttribute('stroke-dashoffset', CIRC * (1 - pct));
+  // Purple gradient while focusing, green gradient while on break.
   arc.setAttribute('stroke', pomodoroState.phase === 'work'
     ? 'url(#pomGrad2)' : 'url(#breakGrad)');
 }
 
+/**
+ * Re-renders the dashboard from scratch. Used by the "Refresh" button
+ * and the ↻ icon on the suggestions card to pull the latest data.
+ * @returns {Promise<void>}
+ */
 async function refreshDashboard() { await renderDashboard(); }
