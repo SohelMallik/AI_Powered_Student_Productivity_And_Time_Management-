@@ -1,17 +1,30 @@
 // ============================================================
 // Flashcards Page – deck management + quiz mode
+//
+// This page lets the user study with flashcards. They can create
+// "decks" (groups of flashcards), add cards with a question, an
+// answer, and an optional hint, then run a quiz that shuffles the
+// cards and tracks how well they know each one. Answering a card
+// updates its difficulty so the user can see which cards they
+// have mastered and which ones still need work.
 // ============================================================
 import React, { useEffect, useState } from 'react';
 import { flashcardsApi } from '@/services/api';
 import type { FlashDeck, FlashCard } from '@/types';
 
+// Shared style for all text inputs and textareas on this page,
+// so every form field looks consistent without repeating the CSS object.
 const inputStyle: React.CSSProperties = {
   width: '100%', padding: '8px 12px', border: '1px solid #e2e8f0',
   borderRadius: 8, fontSize: 14, fontFamily: 'inherit', background: '#fff', boxSizing: 'border-box',
 };
 
+// Which screen the page is currently showing: the list of decks,
+// a single deck with its cards, or the quiz for the active deck.
 type View = 'decks' | 'deck' | 'quiz';
 
+// Maps each difficulty level to the background/text colours used
+// on its badge, so the UI can colour-code cards at a glance.
 const DIFF_COLOR: Record<string, { bg: string; color: string }> = {
   new   : { bg: '#e0e7ff', color: '#3730a3' },
   easy  : { bg: '#dcfce7', color: '#15803d' },
@@ -19,60 +32,89 @@ const DIFF_COLOR: Record<string, { bg: string; color: string }> = {
   hard  : { bg: '#fee2e2', color: '#b91c1c' },
 };
 
+/**
+ * Flashcards page component.
+ * Shows a list of flashcard decks, lets the user open a deck to
+ * manage its cards, and runs a self-quiz with score tracking.
+ */
 export default function Flashcards() {
+  // All decks fetched from the API, shown in the deck list view.
   const [decks,      setDecks]      = useState<FlashDeck[]>([]);
+  // True while the deck list is being fetched from the server.
   const [loading,    setLoading]    = useState(true);
+  // Which screen is displayed: 'decks' (list), 'deck' (single deck), or 'quiz'.
   const [view,       setView]       = useState<View>('decks');
+  // The deck the user opened, or null if none is open.
   const [activeDeck, setActiveDeck] = useState<FlashDeck | null>(null);
+  // Whether the "create deck" form is visible.
   const [showDeckForm, setShowDeckForm] = useState(false);
+  // Whether the "add card" form is visible.
   const [showCardForm, setShowCardForm] = useState(false);
+  // Current values typed into the new-deck form fields.
   const [deckForm,   setDeckForm]   = useState({ name: '', course: '', description: '' });
+  // Current values typed into the new-card form fields.
   const [cardForm,   setCardForm]   = useState({ front: '', back: '', hint: '' });
+  // True while a save request is in flight, to disable the submit button.
   const [saving,     setSaving]     = useState(false);
 
   // Quiz state
+  // Shuffled copy of the active deck's cards for the current quiz run.
   const [quizCards,  setQuizCards]  = useState<FlashCard[]>([]);
+  // Index of the card currently being shown in the quiz.
   const [quizIdx,    setQuizIdx]    = useState(0);
+  // Whether the answer side of the current card is revealed.
   const [revealed,   setRevealed]   = useState(false);
+  // Running tally of right/wrong answers in the current quiz.
   const [quizScore,  setQuizScore]  = useState({ correct: 0, total: 0 });
+  // True once every card in the quiz has been answered.
   const [quizDone,   setQuizDone]   = useState(false);
 
+  /** Fetches all decks from the API and refreshes the deck list. */
   const loadDecks = async () => {
     setLoading(true);
     try {
       const res = await flashcardsApi.getAll();
+      // API responses wrap the list in a `data` field; fall back to an empty array.
       setDecks(res.data.data || []);
     } finally {
+      // Always clear the loading flag, even if the request failed.
       setLoading(false);
     }
   };
 
+  /** Re-fetches the currently open deck so its cards stay up to date. */
   const reloadActiveDeck = async (deckId: string) => {
     const res = await flashcardsApi.getDeck(deckId);
     setActiveDeck(res.data.data);
   };
 
+  // Load the deck list once when the page first mounts.
   useEffect(() => { loadDecks(); }, []);
 
   // ── Deck CRUD ────────────────────────────────────────────
+  /** Creates a new deck from the form, then closes it and refreshes the list. */
   const handleCreateDeck = async (e: React.FormEvent) => {
-    e.preventDefault();
+    e.preventDefault(); // stop the browser from reloading the page on submit
     setSaving(true);
     try {
       await flashcardsApi.createDeck(deckForm);
       setShowDeckForm(false);
+      // Clear the form so it's empty next time it opens.
       setDeckForm({ name: '', course: '', description: '' });
       await loadDecks();
     } finally { setSaving(false); }
   };
 
+  /** Asks for confirmation, deletes a deck, and returns to the deck list if it was open. */
   const handleDeleteDeck = async (id: string) => {
     if (!confirm('Delete this deck and all its cards?')) return;
     await flashcardsApi.deleteDeck(id);
     await loadDecks();
+    // If the deleted deck was open, close it so we don't show stale data.
     if (activeDeck?.id === id) { setView('decks'); setActiveDeck(null); }
   };
 
+  /** Opens a deck: fetches its full card list and switches to the deck view. */
   const openDeck = async (deck: FlashDeck) => {
     const res = await flashcardsApi.getDeck(deck.id);
     setActiveDeck(res.data.data);
@@ -80,18 +122,21 @@ export default function Flashcards() {
   };
 
   // ── Card CRUD ────────────────────────────────────────────
+  /** Adds a new card to the open deck from the card form, then refreshes the deck. */
   const handleAddCard = async (e: React.FormEvent) => {
-    e.preventDefault();
+    e.preventDefault(); // stop the browser from reloading the page on submit
     if (!activeDeck) return;
     setSaving(true);
     try {
       await flashcardsApi.addCard(activeDeck.id, cardForm);
       setShowCardForm(false);
+      // Clear the form so it's empty next time it opens.
       setCardForm({ front: '', back: '', hint: '' });
       await reloadActiveDeck(activeDeck.id);
     } finally { setSaving(false); }
   };
 
+  /** Deletes one card from the open deck and refreshes its card list. */
   const handleDeleteCard = async (cardId: string) => {
     if (!activeDeck) return;
     await flashcardsApi.deleteCard(activeDeck.id, cardId);
@@ -99,8 +144,10 @@ export default function Flashcards() {
   };
 
   // ── Quiz ─────────────────────────────────────────────────
+  /** Starts a quiz on the open deck by shuffling its cards and resetting all quiz state. */
   const startQuiz = () => {
     if (!activeDeck || activeDeck.cards.length === 0) return;
+    // Copy the cards and shuffle them so each quiz run has a random order.
     const shuffled = [...activeDeck.cards].sort(() => Math.random() - 0.5);
     setQuizCards(shuffled);
     setQuizIdx(0);
@@ -110,19 +157,29 @@ export default function Flashcards() {
     setView('quiz');
   };
 
+  /**
+   * Records the user's answer for the current card, updates its difficulty
+   * on the server, then moves to the next card or finishes the quiz.
+   */
   const handleQuizAnswer = async (correct: boolean) => {
     if (!activeDeck) return;
     const card = quizCards[quizIdx];
+    // Simple spaced-repetition style adjustment: a wrong answer always
+    // makes the card "hard"; a right answer makes an easy/medium card
+    // "easy" but only lets a hard card climb one step to "medium".
     const difficulty = correct ? (card.difficulty === 'hard' ? 'medium' : 'easy') : 'hard';
     await flashcardsApi.reviewCard(activeDeck.id, card.id, { correct, difficulty });
 
+    // Update the running score with this answer.
     const newScore = { correct: quizScore.correct + (correct ? 1 : 0), total: quizScore.total + 1 };
     setQuizScore(newScore);
 
     const next = quizIdx + 1;
     if (next >= quizCards.length) {
+      // Every card has been answered, so show the results screen.
       setQuizDone(true);
     } else {
+      // Move to the next card with its answer hidden again.
       setQuizIdx(next);
       setRevealed(false);
     }
@@ -133,6 +190,7 @@ export default function Flashcards() {
   // Quiz view
   if (view === 'quiz') {
     if (quizDone) {
+      // Results screen: show the final score and a friendly message based on the percentage.
       const pct = Math.round((quizScore.correct / quizScore.total) * 100);
       return (
         <div style={{ maxWidth: 480, margin: '0 auto', textAlign: 'center', paddingTop: 40 }}>
@@ -156,6 +214,8 @@ export default function Flashcards() {
       );
     }
 
+    // The card currently being quizzed, plus the progress-bar percentage
+    // (cards answered so far out of the total) and its badge colours.
     const card = quizCards[quizIdx];
     const progress = ((quizIdx) / quizCards.length) * 100;
     const diff = DIFF_COLOR[card.difficulty] || DIFF_COLOR.new;
@@ -218,6 +278,7 @@ export default function Flashcards() {
 
   // Deck view (view single deck + cards)
   if (view === 'deck' && activeDeck) {
+    // Count how many cards have reached "easy" difficulty — that counts as mastered.
     const mastered = activeDeck.cards.filter(c => c.difficulty === 'easy').length;
     return (
       <div>
@@ -293,7 +354,9 @@ export default function Flashcards() {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 14 }}>
             {activeDeck.cards.map(card => {
+              // Badge colours for this card's difficulty (falls back to "new").
               const diff = DIFF_COLOR[card.difficulty] || DIFF_COLOR.new;
+              // Accuracy percentage from past reviews; null until the card has been shown at least once.
               const accuracy = card.timesShown > 0
                 ? Math.round((card.timesCorrect / card.timesShown) * 100) : null;
               return (
@@ -329,6 +392,7 @@ export default function Flashcards() {
         </button>
       </div>
 
+      {/* New Deck form */}
       {showDeckForm && (
         <div style={{ background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 16, padding: 20, marginBottom: 20, boxShadow: '0 4px 16px rgba(0,0,0,.07)' }}>
           <h3 style={{ marginBottom: 14, fontWeight: 800 }}>New Flashcard Deck</h3>
@@ -372,6 +436,8 @@ export default function Flashcards() {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 18 }}>
           {decks.map(deck => {
+            // How many cards in this deck have "easy" difficulty (mastered),
+            // and that count as a percentage for the mini progress bar.
             const mastered = deck.cards.filter(c => c.difficulty === 'easy').length;
             const masteredPct = deck.cards.length > 0 ? Math.round((mastered / deck.cards.length) * 100) : 0;
             return (
@@ -386,6 +452,7 @@ export default function Flashcards() {
                 {deck.description && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>{deck.description}</div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: 12, color: '#64748b' }}>{deck.cards.length} cards · {masteredPct}% mastered</span>
+                  {/* Delete button: stopPropagation so the click doesn't also open the deck. */}
                   <button onClick={e => { e.stopPropagation(); handleDeleteDeck(deck.id); }}
                     style={{ padding: '3px 8px', background: '#fee2e2', color: '#b91c1c', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>🗑</button>
                 </div>
