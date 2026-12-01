@@ -1,5 +1,11 @@
 // ============================================================
 // Notes Page – rich study notes with pin, colour, search
+//
+// This page shows the user's study notes as colourful cards.
+// They can create or edit notes with a title, course, tags, and
+// content, pin important notes to the top, colour-code them,
+// and filter/search the list. Notes are stored on the server
+// and refreshed whenever the list changes.
 // ============================================================
 import React, { useEffect, useState, useCallback } from 'react';
 import { notesApi } from '@/services/api';
@@ -7,57 +13,89 @@ import type { Note } from '@/types';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 
+// dayjs "relative time" plugin adds .fromNow(), used to display
+// "updated 5 minutes ago" style timestamps on each note.
 dayjs.extend(relativeTime);
 
+// Fixed palette of background colours the user can pick for a note.
 const NOTE_COLORS = [
   '#f0f9ff', '#fef9c3', '#fdf4ff', '#f0fdf4', '#fff7ed', '#fce7f3',
 ];
 
+// Shared style for all form inputs so every field looks consistent.
 const inputStyle: React.CSSProperties = {
   width: '100%', padding: '8px 12px', border: '1px solid #e2e8f0',
   borderRadius: 8, fontSize: 14, fontFamily: 'inherit', background: '#fff', boxSizing: 'border-box',
 };
 
+// Blank form values, reused to reset the form when creating a new note.
 const EMPTY_FORM = { title: '', content: '', course: '', tags: '', color: NOTE_COLORS[0] };
 
+/**
+ * Notes page component.
+ * Lists study notes, supports creating/editing/deleting/pinning them,
+ * and lets the user filter by pinned or search by text.
+ */
 export default function Notes() {
+  // All notes currently fetched from the API (already narrowed by search).
   const [notes,    setNotes]    = useState<Note[]>([]);
+  // True while notes are being fetched from the server.
   const [loading,  setLoading]  = useState(true);
+  // Text typed into the search box; changing it refetches notes.
   const [search,   setSearch]   = useState('');
+  // Whether the create/edit form is visible.
   const [showForm, setShowForm] = useState(false);
+  // The note being edited, or null when creating a brand-new note.
   const [editing,  setEditing]  = useState<Note | null>(null);
+  // Current values typed into the note form fields.
   const [form,     setForm]     = useState(EMPTY_FORM);
+  // True while a save request is in flight, to disable the submit button.
   const [saving,   setSaving]   = useState(false);
+  // Which notes to show: everything, or only pinned notes.
   const [filter,   setFilter]   = useState<'all' | 'pinned'>('all');
 
+  /**
+   * Fetches notes from the API. Runs again automatically whenever
+   * the search text changes, so search results stay up to date.
+   */
   const loadNotes = useCallback(async () => {
     setLoading(true);
     try {
+      // Pass the search text to the API when it's not empty, so filtering
+      // happens on the server.
       const res = await notesApi.getAll(search ? { search } : undefined);
+      // API responses wrap the list in a `data` field; fall back to an empty array.
       setNotes(res.data.data || []);
     } finally {
+      // Always clear the loading flag, even if the request failed.
       setLoading(false);
     }
   }, [search]);
 
+  // Refetch notes whenever loadNotes changes (i.e. whenever search changes).
   useEffect(() => { loadNotes(); }, [loadNotes]);
 
+  /** Opens the form in "create" mode with empty fields. */
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
     setShowForm(true);
   };
 
+  /** Opens the form in "edit" mode, pre-filled with the note's current values. */
   const openEdit = (note: Note) => {
     setEditing(note);
+    // Tags are stored as an array but edited as a comma-separated string.
     setForm({ title: note.title, content: note.content, course: note.course, tags: note.tags.join(', '), color: note.color });
     setShowForm(true);
   };
 
+  /** Saves the form: updates the note being edited, or creates a new one. */
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+    e.preventDefault(); // stop the browser from reloading the page on submit
     setSaving(true);
     try {
+      // Split the comma-separated tags string into a clean array of tags.
       const payload = {
         ...form,
         tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
@@ -74,17 +112,20 @@ export default function Notes() {
     }
   };
 
+  /** Toggles the pin on a note and refreshes the list. */
   const handlePin = async (id: string) => {
     await notesApi.pin(id);
     await loadNotes();
   };
 
+  /** Asks for confirmation, then deletes a note and refreshes the list. */
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this note?')) return;
     await notesApi.delete(id);
     await loadNotes();
   };
 
+  // When the "pinned" filter is on, hide every note that isn't pinned.
   const visible = filter === 'pinned' ? notes.filter(n => n.pinned) : notes;
 
   return (
