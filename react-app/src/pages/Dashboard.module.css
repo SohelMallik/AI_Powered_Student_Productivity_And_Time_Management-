@@ -3,6 +3,9 @@
    ============================================================ */
 
 /* ── Keyframes ──────────────────────────────────────────── */
+/* Reusable animations. Named keyframes are referenced by the
+   animation properties on classes below (cards slide up, badges
+   bounce in, the loading spinner rotates, etc.). */
 @keyframes slideUp   { from { opacity:0; transform:translateY(22px); } to { opacity:1; transform:translateY(0); } }
 @keyframes slideLeft { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
 @keyframes fadeIn    { from { opacity:0; } to { opacity:1; } }
@@ -15,6 +18,8 @@
 @keyframes pomPulse  { 0%,100% { filter:drop-shadow(0 4px 16px rgba(99,102,241,.3)); } 50% { filter:drop-shadow(0 4px 28px rgba(99,102,241,.55)); } }
 
 /* ── Loading ─────────────────────────────────────────────── */
+/* Full-page placeholder shown while dashboard data is loading:
+   a centered layout, a rotating spinner ring, and a status text. */
 .loadingScreen {
   display        : flex;
   flex-direction : column;
@@ -39,9 +44,12 @@
 }
 
 /* ── Page ────────────────────────────────────────────────── */
+/* Wrapper for the whole page; fades the entire dashboard in on load. */
 .page { animation: fadeIn .4s ease; }
 
 /* ── Page Title ──────────────────────────────────────────── */
+/* Big page heading row (icon + "Dashboard" + accent word).
+   The accent part is filled with a purple gradient instead of text colour. */
 .pageTitle {
   display      : flex;
   align-items  : center;
@@ -59,6 +67,8 @@
 }
 
 /* ── Stats Grid ──────────────────────────────────────────── */
+/* 4-column grid of summary cards; collapses to 2 columns on tablets
+   and 1 column on small phones. */
 .statsGrid {
   display              : grid;
   grid-template-columns: repeat(4,1fr);
@@ -69,6 +79,9 @@
 @media(max-width:640px)  { .statsGrid { grid-template-columns:1fr; } }
 
 /* ── Stat Card ───────────────────────────────────────────── */
+/* One summary card: rounded white box with icon + label + value.
+   Lifts up and glows on hover; the ::before overlay adds a soft
+   light "shine" in the corner, and the icon scales/tilts on hover. */
 .statCard {
   background   : #ffffff;
   border       : 1.5px solid rgba(99,102,241,.13);
@@ -133,6 +146,8 @@
 }
 
 /* ── Goal Card ───────────────────────────────────────────── */
+/* "Today's Study Goal" panel: light purple background, a header row
+   with a pill-shaped percentage badge, and the progress bar below. */
 .goalCard {
   background    : linear-gradient(135deg, #f0f0fe, #f5f3ff);
   border        : 1.5px solid rgba(99,102,241,.2);
@@ -171,6 +186,8 @@
 }
 
 /* ── Progress Bar ────────────────────────────────────────── */
+/* Rounded track with an animated fill. The fill width is set inline
+   from JS; its ::after overlay creates a moving "shimmer" highlight. */
 .progressBar {
   background   : rgba(99,102,241,.12);
   border-radius: 999px;
@@ -196,6 +213,8 @@
 }
 
 /* ── Dashboard Grid ──────────────────────────────────────── */
+/* Main two-column layout (2:1 ratio, lists left / timer right).
+   Columns stack on top of each other under 900px. */
 .dashGrid {
   display              : grid;
   grid-template-columns: 2fr 1fr;
@@ -208,6 +227,8 @@
 .rightCol { display: flex; flex-direction: column; gap: 18px; }
 
 /* ── Card ────────────────────────────────────────────────── */
+/* Generic white content panel used for every section (alerts,
+   suggestions, tasks, pomodoro). Lifts slightly on hover. */
 .card {
   background   : #ffffff;
   border       : 1.5px solid rgba(99,102,241,.1);
@@ -235,6 +256,8 @@
 }
 
 /* ── Badges ──────────────────────────────────────────────── */
+/* Small pill labels: badgeRed for counts of alerts, badgePhase for
+   the "Active"/"Ready" state on the Pomodoro header. */
 .badgeRed {
   background  : #fee2e2;
   color       : #991b1b;
@@ -252,6 +275,9 @@
 }
 
 /* ── Alert Banner ────────────────────────────────────────── */
+/* coloured message strip for AI alerts/suggestions. The 4px left
+   border colour and background are set inline from JS per priority.
+   Slides in from the right and nudges further on hover. */
 .alertBanner {
   border-radius: 12px;
   padding      : 12px 15px;
@@ -280,6 +306,8 @@
 }
 
 /* ── Task Row ────────────────────────────────────────────── */
+/* One upcoming task: coloured priority strip (taskBar) + title/course
+   + relative deadline. Highlights and shifts right on hover. */
 .taskRow {
   display      : flex;
   align-items  : center;
@@ -331,6 +359,9 @@
 }
 
 /* ── Pomodoro ────────────────────────────────────────────── */
+/* The timer section: centered SVG countdown ring (pomRing) with the
+   remaining time displayed in its middle (pomLabel), a FOCUS/BREAK
+   phase pill, the cycle counter, and Start/Stop buttons. */
 .pomWrap   { text-align: center; padding: 4px 0; }
 .pomRing   {
   position : relative;
@@ -370,6 +401,8 @@
 .pomControls { display: flex; gap: 10px; justify-content: center; }
 
 /* ── Buttons ─────────────────────────────────────────────── */
+/* Pomodoro controls: filled purple "Start" button (disabled while
+   running) and a subtle outlined "Stop" button. */
 .btnPrimary {
   padding      : 8px 18px;
   background   : linear-gradient(135deg,#6366f1,#8b5cf6);
