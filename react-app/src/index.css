@@ -1,8 +1,14 @@
 /* ============================================================
    React App Global Styles  ★ Enhanced Theme
    ============================================================ */
+/* Global stylesheet loaded once by main.tsx. It defines named
+   animation keyframes, a reusable color/spacing palette (CSS
+   variables), and base styles for the page body and common
+   elements like links, buttons, and form inputs. */
 
 /* ── Keyframe Animations ─────────────────────────────────── */
+/* Each @keyframes block is a reusable animation "movie" that
+   other rules can apply with `animation: name duration`. */
 @keyframes spin           { to { transform: rotate(360deg); } }
 @keyframes fadeIn         { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slideUp        { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
@@ -15,8 +21,13 @@
 @keyframes glow-accent    { 0%,100% { box-shadow: 0 0 0 0 rgba(99,102,241,0); } 50% { box-shadow: 0 0 18px 4px rgba(99,102,241,.22); } }
 @keyframes pulse-ring     { 0%,100% { box-shadow: 0 0 0 0 rgba(99,102,241,.35); } 50% { box-shadow: 0 0 0 10px rgba(99,102,241,0); } }
 
+/* Universal reset: strip default margins/padding and make every
+   element's width include its padding + border (box-sizing). */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* ── Design Tokens (CSS Variables) ───────────────────────── */
+/* Variables defined on :root can be used anywhere as var(--name),
+   so colors/radii/shadows are changed here once, site-wide. */
 :root {
   /* Core palette */
   --accent       : #6366f1;
@@ -54,6 +65,8 @@
 }
 
 /* ── Dark Mode ────────────────────────────────────────────── */
+/* When <body data-theme="dark"> is set (by the Settings page),
+   these variables override the light values above. */
 [data-theme='dark'] {
   --bg       : #0f172a;
   --surface  : #1e293b;
@@ -68,6 +81,7 @@
   color: var(--text);
 }
 
+/* Base page defaults: default font, background, text color. */
 body {
   font-family: var(--font);
   background : var(--bg);
@@ -76,6 +90,7 @@ body {
   line-height: 1.6;
 }
 
+/* Links look like normal text; buttons get a pointer cursor. */
 a { text-decoration: none; color: inherit; }
 button { cursor: pointer; font-family: var(--font); }
 input, select, textarea { font-family: var(--font); font-size: 14px; }
